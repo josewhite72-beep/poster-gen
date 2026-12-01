@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Posterizador carta</title>
+<meta name="theme-color" content="#2457ff">
+<meta name="description" content="Divide una imagen en hojas carta y expórtala a Word para imprimir y pegar.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: taller práctico, directo, para el docente que imprime y pega.
+   IDEA: la mesa de corte — hojas carta sueltas que se arman como un mosaico.
+   PICTURE: el póster mismo sobre la mesa, con las hojas, solapes y números dibujados encima.
+   COLOUR/TYPE: papel blanco, tinta casi negra, azul cinta adhesiva #2457ff como acento; Archivo.
+   LAYOUT: controles a la izquierda, mesa a la derecha; en teléfono, mesa arriba y controles debajo. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#16181d,#eef0f4);--mute:light-dark(#5d6470,#a3aab6);--line:light-dark(#dfe2e8,#2c3139);--table:light-dark(#e9ecf1,#1b1f25);--acc:#2457ff;--accSoft:light-dark(#e6ecff,#1d2a55);--card:light-dark(#f6f7f9,#181b20)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+header{padding:20px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.01em}
+header p{margin:0;color:var(--mute)}
+.app{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:20px;padding:12px max(4vw,16px) 40px;align-items:start}
+.panel{display:grid;gap:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.box h2{font-size:15px;margin:0 0 10px;font-weight:800}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px}
+.row>label:first-child,.lbl{font-size:14px;color:var(--mute);flex:1 1 110px}
+button,select,.file{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,.file:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;width:100%}
+.file{display:flex;align-items:center;justify-content:center;font-weight:600;background:var(--acc);color:#fff;border-color:var(--acc);width:100%}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.step{display:flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg)}
+.step button{border:0;border-radius:0;width:44px;padding:0;font-size:20px}
+.step output{width:40px;text-align:center;font-weight:800;font-size:18px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto;padding:0 10px}
+.seg button[aria-pressed=true]{background:var(--accSoft);border-color:var(--acc);color:var(--ink);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.chk{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.thumbs{display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding-bottom:4px}
+.thumbs button{flex:none;width:64px;height:56px;padding:2px;background:#fff;position:relative}
+.thumbs button[aria-current=true]{border:3px solid var(--acc)}
+.thumbs img{width:100%;height:100%;object-fit:contain;display:block}
+.stagewrap{position:sticky;top:12px;display:grid;gap:10px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tabs .info{margin-left:auto;font-size:14px;color:var(--mute);text-align:right}
+.stage{background:var(--table);border-radius:16px;min-height:340px;display:grid;place-items:center;overflow:hidden;position:relative}
+#pv{display:block;touch-action:none;cursor:grab}
+#pv.drag{cursor:grabbing}
+.empty{text-align:center;padding:40px 20px;color:var(--mute);max-width:420px}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+.sheets{display:grid;gap:10px;padding:16px;width:100%;max-height:76vh;overflow:auto}
+.sheets figure{margin:0;display:grid;gap:4px;justify-items:center}
+.sheets canvas{width:100%;height:auto;box-shadow:0 2px 8px rgba(0,0,0,.18);background:#fff}
+.sheets figcaption{font-size:13px;color:var(--mute)}
+.warn{color:light-dark(#b3261e,#ff8a80)}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+.msg{font-size:14px;min-height:20px;margin-top:8px}
+ol.how{margin:0;padding-left:20px;font-size:14px;color:var(--mute)}
+[hidden]{display:none!important}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.stagewrap{position:static;order:-1}.tabs .info{margin-left:0;text-align:left;flex-basis:100%}}
+@media(prefers-reduced-motion:no-preference){.stage canvas{transition:opacity .2s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Posterizador carta</h1>
+  <p>Divide una imagen en varias hojas carta y expórtala a Word para imprimir y pegar.</p>
+</header>
+
+<main class="app">
+  <section class="panel" aria-label="Ajustes">
+    <div class="box">
+      <h2>1 · Imagen</h2>
+      <label class="file">Elegir imágenes…<input id="file" type="file" accept="image/*" multiple></label>
+      <div class="thumbs" id="thumbs"></div>
+      <label class="chk"><input type="checkbox" id="trim"> Recortar bordes blancos</label>
+    </div>
+
+    <div class="box">
+      <h2>2 · Hojas</h2>
+      <div class="row"><span class="lbl">Ancho (hojas)</span>
+        <div class="step"><button data-k="cols" data-d="-1" aria-label="Menos hojas de ancho">−</button><output id="cols">2</output><button data-k="cols" data-d="1" aria-label="Más hojas de ancho">+</button></div></div>
+      <div class="row"><span class="lbl">Alto (hojas)</span>
+        <div class="step"><button data-k="rows" data-d="-1" aria-label="Menos hojas de alto">−</button><output id="rows">2</output><button data-k="rows" data-d="1" aria-label="Más hojas de alto">+</button></div></div>
+      <div class="row"><span class="lbl">Orientación</span>
+        <div class="seg" id="orient"><button data-v="p">Vertical</button><button data-v="l">Horizontal</button></div></div>
+      <div class="row"><label for="margin">Margen de impresión</label>
+        <select id="margin"><option value="0">Sin margen</option><option value="0.25">0.64 cm (¼″)</option><option value="0.5">1.27 cm (½″)</option></select></div>
+      <div class="row"><label for="overlap">Solape para pegar</label>
+        <select id="overlap"><option value="0">Ninguno</option><option value="0.5">0.5 cm</option><option value="1">1 cm</option><option value="1.5">1.5 cm</option><option value="2">2 cm</option></select></div>
+    </div>
+
+    <div class="box">
+      <h2>3 · Ajuste de la imagen</h2>
+      <div class="seg" id="mode"><button data-v="fit">Encajar</button><button data-v="fill">Llenar</button><button data-v="stretch">Estirar</button><button data-v="manual">Manual</button></div>
+      <div id="manual" hidden>
+        <div class="row"><label for="zoom">Tamaño</label><output id="zoomv"></output></div>
+        <input type="range" id="zoom" min="10" max="500" step="1">
+        <label class="chk"><input type="checkbox" id="lock"> Mantener proporción</label>
+        <div id="free" hidden>
+          <div class="row"><label for="zy">Alto</label><output id="zyv"></output></div>
+          <input type="range" id="zy" min="10" max="500" step="1">
+        </div>
+        <div class="row"><button id="center">Centrar</button><button id="reset">Restablecer</button></div>
+      </div>
+      <p class="hint">Arrastra la imagen en la vista previa para moverla; usa la rueda o pellizca para cambiar su tamaño.</p>
+    </div>
+
+    <div class="box">
+      <h2>4 · Exportar</h2>
+      <div class="row"><label for="dpi">Calidad</label>
+        <select id="dpi"><option value="150">Normal (150 ppp)</option><option value="200">Alta (200 ppp)</option><option value="300">Máxima (300 ppp)</option></select></div>
+      <label class="chk"><input type="checkbox" id="guides"> Líneas de corte en el solape</label>
+      <label class="chk"><input type="checkbox" id="labels"> Numerar hojas (fila y columna)</label>
+      <label class="chk"><input type="checkbox" id="all"> Incluir todas las imágenes cargadas</label>
+      <button class="primary" id="export" disabled>Exportar a Word (.docx)</button>
+      <button id="share" hidden style="width:100%;margin-top:8px">Compartir el Word…</button>
+      <div class="msg" id="msg" role="status"></div>
+    </div>
+
+    <div class="box">
+      <h2>Cómo armarlo</h2>
+      <ol class="how">
+        <li>Imprime el Word a <b>tamaño real (100 %)</b>, sin “ajustar a la página”.</li>
+        <li>En cada hoja con línea punteada, recorta por esa línea el borde izquierdo y/o superior.</li>
+        <li>Coloca esa hoja sobre la anterior, haciendo coincidir el dibujo, y pega.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="stagewrap" aria-label="Vista previa">
+    <div class="tabs">
+      <div class="seg" id="view"><button data-v="poster">Póster</button><button data-v="sheets">Hojas</button></div>
+      <div class="info" id="info"></div>
+    </div>
+    <div class="stage" id="stage">
+      <div class="empty" id="empty"><b>Elige una imagen para empezar</b>Puedes cargar varias a la vez o arrastrarlas aquí. Cada una guarda su propio ajuste.</div>
+      <canvas id="pv" hidden></canvas>
+      <div class="sheets" id="sheets" hidden></div>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const CM=2.54;
+const imgs=[];let cur=-1,view='poster';
+const G={dpi:200,guides:true,labels:true,all:false,def:{cols:2,rows:2,margin:0.25,overlap:1}};
+try{const s=JSON.parse(localStorage.getItem('posterizador')||'{}');Object.assign(G,s);G.def=Object.assign({cols:2,rows:2,margin:0.25,overlap:1},s.def||{})}catch(e){}
+const save=()=>{try{localStorage.setItem('posterizador',JSON.stringify(G))}catch(e){}};
+
+const geom=st=>{const P=st.orient==='p',pageW=P?8.5:11,pageH=P?11:8.5,m=st.margin,pw=pageW-2*m,ph=pageH-2*m,ov=Math.min(st.overlap/CM,pw/3,ph/3);
+  return{pageW,pageH,m,pw,ph,ov,W:st.cols*pw-(st.cols-1)*ov,H:st.rows*ph-(st.rows-1)*ov}};
+const src=st=>st.trim&&st.tc?st.tc:{x:0,y:0,w:st.w,h:st.h};
+const place=(st,g)=>{const s=src(st),base=Math.min(g.W/s.w,g.H/s.h);
+  if(st.mode==='stretch')return{x:0,y:0,w:g.W,h:g.H};
+  if(st.mode==='fill'){const k=Math.max(g.W/s.w,g.H/s.h),w=s.w*k,h=s.h*k;return{x:(g.W-w)/2,y:(g.H-h)/2,w,h}}
+  if(st.mode==='manual'){const w=base*s.w*st.zx,h=base*s.h*(st.lock?st.zx:st.zy);return{x:g.W/2-w/2+st.ox,y:g.H/2-h/2+st.oy,w,h}}
+  const w=s.w*base,h=s.h*base;return{x:(g.W-w)/2,y:(g.H-h)/2,w,h}};
+const toManual=st=>{if(st.mode==='manual')return;const g=geom(st),p=place(st,g),s=src(st),base=Math.min(g.W/s.w,g.H/s.h);
+  st.zx=p.w/(base*s.w);st.zy=p.h/(base*s.h);st.lock=Math.abs(st.zx-st.zy)<1e-3;st.ox=p.x+p.w/2-g.W/2;st.oy=p.y+p.h/2-g.H/2;st.mode='manual'};
+
+function trimBox(img,w,h){const k=Math.min(1,500/Math.max(w,h)),cw=Math.max(1,Math.round(w*k)),ch=Math.max(1,Math.round(h*k));
+  const c=document.createElement('canvas');c.width=cw;c.height=ch;const x=c.getContext('2d');x.drawImage(img,0,0,cw,ch);
+  const d=x.getImageData(0,0,cw,ch).data;let x0=cw,y0=ch,x1=-1,y1=-1;
+  for(let y=0;y<ch;y++)for(let i=0;i<cw;i++){const o=(y*cw+i)*4;if(d[o+3]>16&&(d[o]<228||d[o+1]<228||d[o+2]<228)){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}}
+  if(x1<0)return null;const pad=2;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(cw-1,x1+pad);y1=Math.min(ch-1,y1+pad);
+  return{x:x0/k,y:y0/k,w:(x1-x0+1)/k,h:(y1-y0+1)/k}}
+
+function renderTile(st,r,c,dpi,opt){const g=geom(st),cv=document.createElement('canvas');cv.width=Math.round(g.pw*dpi);cv.height=Math.round(g.ph*dpi);
+  const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);
+  const x0=c*(g.pw-g.ov),y0=r*(g.ph-g.ov),p=place(st,g),s=src(st);
+  x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
+  x.drawImage(st.img,s.x,s.y,s.w,s.h,(p.x-x0)*dpi,(p.y-y0)*dpi,p.w*dpi,p.h*dpi);
+  if(opt.guides&&g.ov>0&&(c>0||r>0)){x.save();x.strokeStyle='rgba(0,0,0,.6)';x.lineWidth=Math.max(1,dpi/110);x.setLineDash([dpi*.09,dpi*.06]);x.beginPath();
+    if(c>0){x.moveTo(g.ov*dpi,0);x.lineTo(g.ov*dpi,cv.height)}if(r>0){x.moveTo(0,g.ov*dpi);x.lineTo(cv.width,g.ov*dpi)}x.stroke();x.restore()}
+  if(opt.labels){const n=r*st.cols+c+1,t=`${n} · F${r+1} C${c+1}`,fs=Math.max(8,dpi*.1);x.font=`600 ${fs}px Archivo,sans-serif`;
+    const tw=x.measureText(t).width,px=cv.width-tw-fs*.8,py=cv.height-fs*.6;x.fillStyle='rgba(255,255,255,.85)';x.fillRect(px-fs*.3,py-fs*1.05,tw+fs*.6,fs*1.4);x.fillStyle='#555';x.fillText(t,px,py)}
+  return cv}
+
+/* ---- preview ---- */
+const pv=$('pv');let PV={s:1,pad:16};
+function draw(){const st=imgs[cur];
+  $('empty').hidden=!!st;pv.hidden=!st||view!=='poster';$('sheets').hidden=!st||view!=='sheets';
+  if(!st){$('info').textContent='';return}
+  const g=geom(st),p=place(st,g),s=src(st);
+  const ppi=Math.min(s.w/p.w,s.h/p.h);
+  $('info').innerHTML=`<b>${(g.W*CM).toFixed(1)} × ${(g.H*CM).toFixed(1)} cm</b> · ${st.cols*st.rows} hojas · <span class="${ppi<60?'warn':''}">${Math.round(ppi)} ppp efectivos${ppi<60?' (se verá pixelada)':''}</span>`;
+  if(view==='sheets')return drawSheets(st);
+  const stage=$('stage'),cw=stage.clientWidth,maxH=Math.max(300,Math.min(innerHeight*.72,780)),pad=18;
+  const k=Math.min((cw-2*pad)/g.W,(maxH-2*pad)/g.H),W=g.W*k+2*pad,H=g.H*k+2*pad,dpr=devicePixelRatio||1;
+  pv.width=Math.round(W*dpr);pv.height=Math.round(H*dpr);pv.style.width=W+'px';pv.style.height=H+'px';PV={s:k,pad};
+  const x=pv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+  x.save();x.shadowColor='rgba(0,0,0,.22)';x.shadowBlur=14;x.shadowOffsetY=3;x.fillStyle='#fff';x.fillRect(pad,pad,g.W*k,g.H*k);x.restore();
+  x.imageSmoothingQuality='high';
+  if(st.mode==='manual'||st.mode==='fill'){x.globalAlpha=.22;x.drawImage(st.img,s.x,s.y,s.w,s.h,pad+p.x*k,pad+p.y*k,p.w*k,p.h*k);x.globalAlpha=1}
+  x.save();x.beginPath();x.rect(pad,pad,g.W*k,g.H*k);x.clip();x.drawImage(st.img,s.x,s.y,s.w,s.h,pad+p.x*k,pad+p.y*k,p.w*k,p.h*k);
+  x.fillStyle='rgba(36,87,255,.16)';
+  for(let c=1;c<st.cols;c++)x.fillRect(pad+c*(g.pw-g.ov)*k,pad,g.ov*k,g.H*k);
+  for(let r=1;r<st.rows;r++)x.fillRect(pad,pad+r*(g.ph-g.ov)*k,g.W*k,g.ov*k);
+  x.strokeStyle='#2457ff';x.lineWidth=1.5;x.setLineDash([6,4]);
+  for(let r=0;r<st.rows;r++)for(let c=0;c<st.cols;c++)x.strokeRect(pad+c*(g.pw-g.ov)*k+.5,pad+r*(g.ph-g.ov)*k+.5,g.pw*k-1,g.ph*k-1);
+  x.setLineDash([]);const fs=Math.max(11,Math.min(16,g.pw*k*.09));x.font=`800 ${fs}px Archivo,sans-serif`;x.textAlign='center';x.textBaseline='middle';
+  for(let r=0;r<st.rows;r++)for(let c=0;c<st.cols;c++){const cx=pad+c*(g.pw-g.ov)*k+fs*1.4,cy=pad+r*(g.ph-g.ov)*k+fs*1.4;
+    x.fillStyle='#2457ff';x.beginPath();x.arc(cx+(c>0?g.ov*k:0),cy+(r>0?g.ov*k:0),fs*.95,0,7);x.fill();x.fillStyle='#fff';x.fillText(r*st.cols+c+1,cx+(c>0?g.ov*k:0),cy+(r>0?g.ov*k:0)+1)}
+  x.restore()}
+let sheetT;
+function drawSheets(st){clearTimeout(sheetT);sheetT=setTimeout(()=>{const g=geom(st),box=$('sheets');box.innerHTML='';
+  box.style.gridTemplateColumns=`repeat(${st.cols},minmax(${st.cols>4?70:90}px,1fr))`;
+  const dpi=Math.min(60,Math.max(24,($('stage').clientWidth/st.cols)/g.pageW*1.4));
+  for(let r=0;r<st.rows;r++)for(let c=0;c<st.cols;c++){const f=document.createElement('figure'),cv=document.createElement('canvas');
+    cv.width=Math.round(g.pageW*dpi);cv.height=Math.round(g.pageH*dpi);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);
+    x.drawImage(renderTile(st,r,c,dpi,G),g.m*dpi,g.m*dpi);
+    if(g.m>0){x.strokeStyle='#c8ccd4';x.setLineDash([3,3]);x.strokeRect(g.m*dpi+.5,g.m*dpi+.5,g.pw*dpi-1,g.ph*dpi-1)}
+    const cap=document.createElement('figcaption');cap.textContent=`Hoja ${r*st.cols+c+1} · fila ${r+1}, col ${c+1}`;
+    f.append(cv,cap);box.append(f)}},60)}
+
+/* ---- UI sync ---- */
+const segSet=(id,v)=>{for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.v===v)};
+function sync(){const st=imgs[cur];
+  segSet('view',view);$('dpi').value=G.dpi;$('guides').checked=G.guides;$('labels').checked=G.labels;$('all').checked=G.all;
+  $('export').disabled=!st;
+  const d=st||Object.assign({orient:'p',mode:'fit',trim:false},G.def);
+  $('cols').textContent=d.cols;$('rows').textContent=d.rows;segSet('orient',d.orient);segSet('mode',d.mode);
+  $('margin').value=String(d.margin);$('overlap').value=String(d.overlap);$('trim').checked=!!d.trim;
+  $('manual').hidden=d.mode!=='manual';
+  if(st&&st.mode==='manual'){$('zoom').value=Math.round(st.zx*100);$('zoomv').textContent=st.lock?Math.round(st.zx*100)+' %':'Ancho '+Math.round(st.zx*100)+' %';
+    $('lock').checked=st.lock;$('free').hidden=st.lock;$('zy').value=Math.round(st.zy*100);$('zyv').textContent=Math.round(st.zy*100)+' %'}
+  $('thumbs').innerHTML='';imgs.forEach((im,i)=>{const b=document.createElement('button');b.setAttribute('aria-current',i===cur);b.setAttribute('aria-label','Imagen '+(i+1)+': '+im.name);
+    const t=document.createElement('img');t.src=im.url;t.alt='';b.append(t);b.onclick=()=>{cur=i;sync()};$('thumbs').append(b)});
+  draw()}
+const upd=f=>{const st=imgs[cur];if(!st)return;f(st);G.def={cols:st.cols,rows:st.rows,margin:st.margin,overlap:st.overlap};save();sync()};
+
+function addFiles(list){const fs=[...list].filter(f=>f.type.startsWith('image/'));let left=fs.length;
+  fs.forEach(f=>{const url=URL.createObjectURL(f),img=new Image();img.onload=()=>{const w=img.naturalWidth,h=img.naturalHeight;
+    const st=Object.assign({name:f.name.replace(/\.[^.]+$/,''),img,url,w,h,orient:w>h?'l':'p',mode:'fit',zx:1,zy:1,lock:true,ox:0,oy:0,trim:false},G.def);
+    st.tc=trimBox(img,w,h);imgs.push(st);cur=imgs.length-1;if(--left===0)sync()};img.onerror=()=>{if(--left===0)sync()};img.src=url})}
+$('file').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+const stage=$('stage');stage.addEventListener('dragover',e=>e.preventDefault());stage.addEventListener('drop',e=>{e.preventDefault();addFiles(e.dataTransfer.files)});
+
+document.querySelectorAll('.step button').forEach(b=>b.onclick=()=>upd(st=>{const k=b.dataset.k;st[k]=Math.max(1,Math.min(12,st[k]+ +b.dataset.d))}));
+$('orient').onclick=e=>{const v=e.target.dataset.v;if(v)upd(st=>st.orient=v)};
+$('mode').onclick=e=>{const v=e.target.dataset.v;if(!v)return;upd(st=>{if(v==='manual')toManual(st);else st.mode=v})};
+$('view').onclick=e=>{const v=e.target.dataset.v;if(v){view=v;sync()}};
+$('margin').onchange=e=>upd(st=>st.margin=+e.target.value);
+$('overlap').onchange=e=>upd(st=>st.overlap=+e.target.value);
+$('trim').onchange=e=>upd(st=>{st.trim=e.target.checked;if(st.mode==='manual'){st.ox=0;st.oy=0}});
+$('zoom').oninput=e=>upd(st=>{st.zx=e.target.value/100;if(st.lock)st.zy=st.zx});
+$('zy').oninput=e=>upd(st=>st.zy=e.target.value/100);
+$('lock').onchange=e=>upd(st=>{st.lock=e.target.checked;if(st.lock)st.zy=st.zx});
+$('center').onclick=()=>upd(st=>{st.ox=0;st.oy=0});
+$('reset').onclick=()=>upd(st=>{st.zx=st.zy=1;st.lock=true;st.ox=st.oy=0});
+for(const k of['guides','labels','all'])$(k).onchange=e=>{G[k]=e.target.checked;save();sync()};
+$('dpi').onchange=e=>{G.dpi=+e.target.value;save()};
+addEventListener('resize',()=>draw());
+
+/* drag / pinch / wheel on the preview */
+const ptrs=new Map();let pinch=null;
+pv.addEventListener('pointerdown',e=>{const st=imgs[cur];if(!st)return;toManual(st);pv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});pv.classList.add('drag');
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),zx:st.zx,zy:st.zy}}sync()});
+pv.addEventListener('pointermove',e=>{const st=imgs[cur],q=ptrs.get(e.pointerId);if(!st||!q)return;
+  if(ptrs.size===1){st.ox+=(e.clientX-q.x)/PV.s;st.oy+=(e.clientY-q.y)/PV.s}
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===2&&pinch){const [a,b]=[...ptrs.values()],f=Math.hypot(a.x-b.x,a.y-b.y)/pinch.d;st.zx=Math.max(.1,Math.min(5,pinch.zx*f));st.zy=Math.max(.1,Math.min(5,pinch.zy*f))}
+  sync()});
+const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!ptrs.size)pv.classList.remove('drag')};
+pv.addEventListener('pointerup',up);pv.addEventListener('pointercancel',up);
+pv.addEventListener('wheel',e=>{const st=imgs[cur];if(!st)return;e.preventDefault();toManual(st);const f=Math.exp(-e.deltaY*.0015);
+  st.zx=Math.max(.1,Math.min(5,st.zx*f));st.zy=Math.max(.1,Math.min(5,st.zy*f));sync()},{passive:false});
+
+/*DOCX*/
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function zip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  for(const f of files){const name=enc.encode(f.name),d=f.data,crc=crc32(d),h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0,true);h.setUint16(8,0,true);h.setUint16(10,0,true);h.setUint16(12,0x21,true);
+    h.setUint32(14,crc,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,name.length,true);h.setUint16(28,0,true);
+    parts.push(h,name,d);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0,true);c.setUint16(10,0,true);
+    c.setUint16(12,0,true);c.setUint16(14,0x21,true);c.setUint32(16,crc,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,name.length,true);
+    c.setUint16(30,0,true);c.setUint16(32,0,true);c.setUint16(34,0,true);c.setUint16(36,0,true);c.setUint32(38,0,true);c.setUint32(42,off,true);cen.push(c,name);
+    off+=30+name.length+d.length}
+  const csz=cen.reduce((a,p)=>a+p.byteLength,0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,csz,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,e])}
+const sectPr=g=>`<w:sectPr><w:pgSz w:w="${Math.round(g.pageW*1440)}" w:h="${Math.round(g.pageH*1440)}"${g.pageW>g.pageH?' w:orient="landscape"':''}/><w:pgMar w:top="${Math.round(g.m*1440)}" w:right="${Math.round(g.m*1440)}" w:bottom="${Math.round(g.m*1440)}" w:left="${Math.round(g.m*1440)}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>`;
+const para=(id,cx,cy,brk,sect)=>`<w:p><w:pPr>${brk?'<w:pageBreakBefore/>':''}<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/><w:rPr><w:sz w:val="2"/></w:rPr>${sect}</w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Hoja ${id}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="image${id}.jpeg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+/* groups: [{g, tiles:[Uint8Array jpeg]}] */
+function buildDocx(groups){const enc=new TextEncoder(),files=[],rels=[];let body='',id=1;
+  groups.forEach((gr,gi)=>{const g=gr.g,k=(g.ph-0.03)/g.ph,cx=Math.round(g.pw*k*914400),cy=Math.round(g.ph*k*914400);
+    gr.tiles.forEach((t,ti)=>{files.push({name:`word/media/image${id}.jpeg`,data:t});
+      rels.push(`<Relationship Id="rId${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.jpeg"/>`);
+      const last=ti===gr.tiles.length-1;body+=para(id,cx,cy,ti>0,last&&gi<groups.length-1?sectPr(g):'');id++})});
+  body+=sectPr(groups[groups.length-1].g);
+  const X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const doc=X+`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}</w:body></w:document>`;
+  const ct=X+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
+  const root=X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+  const drels=X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`;
+  return zip([{name:'[Content_Types].xml',data:enc.encode(ct)},{name:'_rels/.rels',data:enc.encode(root)},{name:'word/document.xml',data:enc.encode(doc)},{name:'word/_rels/document.xml.rels',data:enc.encode(drels)},...files])}
+/*END*/
+
+const toJpeg=cv=>new Promise((res,rej)=>cv.toBlob(b=>b?b.arrayBuffer().then(a=>res(new Uint8Array(a))):rej(new Error('jpeg')),'image/jpeg',.92));
+let lastFile=null;
+const DOCX='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const download=f=>{const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)};
+$('share').onclick=async()=>{if(!lastFile)return;try{await navigator.share({files:[lastFile],title:lastFile.name})}catch(e){if(e.name!=='AbortError')msg('No se pudo compartir: '+e.message,1)}};
+const msg=(t,w)=>{$('msg').textContent=t;$('msg').className='msg'+(w?' warn':'')};
+$('export').onclick=async()=>{const list=G.all?imgs:[imgs[cur]];if(!list[0])return;const btn=$('export');btn.disabled=true;
+  try{const total=list.reduce((a,s)=>a+s.cols*s.rows,0);let n=0;const groups=[];
+    for(const st of list){const tiles=[];for(let r=0;r<st.rows;r++)for(let c=0;c<st.cols;c++){msg(`Preparando hoja ${++n} de ${total}…`);
+      await new Promise(requestAnimationFrame);const cv=renderTile(st,r,c,G.dpi,G);tiles.push(await toJpeg(cv));cv.width=cv.height=0}
+      groups.push({g:geom(st),tiles})}
+    const blob=buildDocx(groups),st=list[0];
+    const name=(list.length>1?'posters':`poster-${st.name}-${st.cols}x${st.rows}`).replace(/[^\w\-áéíóúñÁÉÍÓÚÑ ]+/g,'_')+'.docx';
+    lastFile=new File([blob],name,{type:DOCX});download(lastFile);
+    $('share').hidden=!(navigator.canShare&&navigator.canShare({files:[lastFile]}));
+    msg(`Listo: ${name} (${total} hojas, ${(blob.size/1048576).toFixed(1)} MB).`)}
+  catch(e){msg('No se pudo exportar: '+((e&&e.message)||'error'),1)}
+  finally{btn.disabled=false}};
+
+sync();
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
