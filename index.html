@@ -119,8 +119,7 @@ ol.how{margin:0;padding-left:20px;font-size:14px;color:var(--mute)}
       <h2>4 · Exportar</h2>
       <div class="row"><label for="dpi">Calidad</label>
         <select id="dpi"><option value="150">Normal (150 ppp)</option><option value="200">Alta (200 ppp)</option><option value="300">Máxima (300 ppp)</option></select></div>
-      <label class="chk"><input type="checkbox" id="guides"> Líneas de corte en el solape</label>
-      <label class="chk"><input type="checkbox" id="labels"> Numerar hojas (fila y columna)</label>
+      <label class="chk"><input type="checkbox" id="guides"> Guías de corte y pegado</label>
       <label class="chk"><input type="checkbox" id="all"> Incluir todas las imágenes cargadas</label>
       <button class="primary" id="export" disabled>Exportar a Word (.docx)</button>
       <button id="share" hidden style="width:100%;margin-top:8px">Compartir el Word…</button>
@@ -131,8 +130,9 @@ ol.how{margin:0;padding-left:20px;font-size:14px;color:var(--mute)}
       <h2>Cómo armarlo</h2>
       <ol class="how">
         <li>Imprime el Word a <b>tamaño real (100 %)</b>, sin “ajustar a la página”.</li>
-        <li>En cada hoja con línea punteada, recorta por esa línea el borde izquierdo y/o superior.</li>
-        <li>Coloca esa hoja sobre la anterior, haciendo coincidir el dibujo, y pega.</li>
+        <li>Salvo la hoja 1, recorta el borde blanco <b>izquierdo y/o superior</b> por la línea gris fina, justo donde empieza el dibujo.</li>
+        <li>Pon esa hoja encima de la anterior con su borde recortado sobre la <b>línea punteada</b>; la franja que queda debajo es la zona de pegado.</li>
+        <li>Arma primero cada fila de izquierda a derecha y luego pega las filas de arriba hacia abajo.</li>
       </ol>
     </div>
   </section>
@@ -155,7 +155,7 @@ ol.how{margin:0;padding-left:20px;font-size:14px;color:var(--mute)}
 const $=id=>document.getElementById(id);
 const CM=2.54;
 const imgs=[];let cur=-1,view='poster';
-const G={dpi:200,guides:true,labels:true,all:false,def:{cols:2,rows:2,margin:0.25,overlap:1}};
+const G={dpi:200,guides:true,all:false,def:{cols:2,rows:2,margin:0.25,overlap:1}};
 try{const s=JSON.parse(localStorage.getItem('posterizador')||'{}');Object.assign(G,s);G.def=Object.assign({cols:2,rows:2,margin:0.25,overlap:1},s.def||{})}catch(e){}
 const save=()=>{try{localStorage.setItem('posterizador',JSON.stringify(G))}catch(e){}};
 
@@ -182,10 +182,15 @@ function renderTile(st,r,c,dpi,opt){const g=geom(st),cv=document.createElement('
   const x0=c*(g.pw-g.ov),y0=r*(g.ph-g.ov),p=place(st,g),s=src(st);
   x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
   x.drawImage(st.img,s.x,s.y,s.w,s.h,(p.x-x0)*dpi,(p.y-y0)*dpi,p.w*dpi,p.h*dpi);
-  if(opt.guides&&g.ov>0&&(c>0||r>0)){x.save();x.strokeStyle='rgba(0,0,0,.6)';x.lineWidth=Math.max(1,dpi/110);x.setLineDash([dpi*.09,dpi*.06]);x.beginPath();
-    if(c>0){x.moveTo(g.ov*dpi,0);x.lineTo(g.ov*dpi,cv.height)}if(r>0){x.moveTo(0,g.ov*dpi);x.lineTo(cv.width,g.ov*dpi)}x.stroke();x.restore()}
-  if(opt.labels){const n=r*st.cols+c+1,t=`${n} · F${r+1} C${c+1}`,fs=Math.max(8,dpi*.1);x.font=`600 ${fs}px Archivo,sans-serif`;
-    const tw=x.measureText(t).width,px=cv.width-tw-fs*.8,py=cv.height-fs*.6;x.fillStyle='rgba(255,255,255,.85)';x.fillRect(px-fs*.3,py-fs*1.05,tw+fs*.6,fs*1.4);x.fillStyle='#555';x.fillText(t,px,py)}
+  if(opt.guides){const lw=Math.max(1,Math.round(dpi/110)),W=cv.width,H=cv.height;x.save();
+    // Línea punteada = hasta dónde llega la hoja siguiente (dentro de la zona de pegado, queda tapada)
+    if(g.ov>0&&(c<st.cols-1||r<st.rows-1)){x.strokeStyle='rgba(0,0,0,.65)';x.lineWidth=lw;x.setLineDash([dpi*.09,dpi*.06]);x.beginPath();
+      if(c<st.cols-1){const X=Math.round((g.pw-g.ov)*dpi)+lw/2;x.moveTo(X,0);x.lineTo(X,H)}
+      if(r<st.rows-1){const Y=Math.round((g.ph-g.ov)*dpi)+lw/2;x.moveTo(0,Y);x.lineTo(W,Y)}x.stroke()}
+    // Línea gris fina = borde por donde se recorta (en las hojas que van encima de otra)
+    if(g.m>0&&(c>0||r>0)){x.setLineDash([]);x.strokeStyle='rgba(0,0,0,.35)';x.lineWidth=1;x.beginPath();
+      if(c>0){x.moveTo(.5,0);x.lineTo(.5,H)}if(r>0){x.moveTo(0,.5);x.lineTo(W,.5)}x.stroke()}
+    x.restore()}
   return cv}
 
 /* ---- preview ---- */
@@ -228,7 +233,7 @@ function drawSheets(st){clearTimeout(sheetT);sheetT=setTimeout(()=>{const g=geom
 /* ---- UI sync ---- */
 const segSet=(id,v)=>{for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.v===v)};
 function sync(){const st=imgs[cur];
-  segSet('view',view);$('dpi').value=G.dpi;$('guides').checked=G.guides;$('labels').checked=G.labels;$('all').checked=G.all;
+  segSet('view',view);$('dpi').value=G.dpi;$('guides').checked=G.guides;$('all').checked=G.all;
   $('export').disabled=!st;
   const d=st||Object.assign({orient:'p',mode:'fit',trim:false},G.def);
   $('cols').textContent=d.cols;$('rows').textContent=d.rows;segSet('orient',d.orient);segSet('mode',d.mode);
@@ -260,7 +265,7 @@ $('zy').oninput=e=>upd(st=>st.zy=e.target.value/100);
 $('lock').onchange=e=>upd(st=>{st.lock=e.target.checked;if(st.lock)st.zy=st.zx});
 $('center').onclick=()=>upd(st=>{st.ox=0;st.oy=0});
 $('reset').onclick=()=>upd(st=>{st.zx=st.zy=1;st.lock=true;st.ox=st.oy=0});
-for(const k of['guides','labels','all'])$(k).onchange=e=>{G[k]=e.target.checked;save();sync()};
+for(const k of['guides','all'])$(k).onchange=e=>{G[k]=e.target.checked;save();sync()};
 $('dpi').onchange=e=>{G.dpi=+e.target.value;save()};
 addEventListener('resize',()=>draw());
 
